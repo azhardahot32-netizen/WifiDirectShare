@@ -1,0 +1,2623 @@
+$root = Join-Path (Get-Location) "WiFiDirectShare"
+$utf8NoBom = New-Object System.Text.UTF8Encoding $false
+
+function Write-ProjectFile {
+    param(
+        [string]$RelativePath,
+        [string]$Content
+    )
+    $fullPath = Join-Path $root $RelativePath
+    $dir = Split-Path $fullPath -Parent
+    if (-not (Test-Path $dir)) {
+        New-Item -ItemType Directory -Path $dir -Force | Out-Null
+    }
+    $clean = $Content.TrimStart("`r", "`n")
+    [System.IO.File]::WriteAllText($fullPath, $clean, $utf8NoBom)
+    Write-Host "Created: $RelativePath"
+}
+
+Write-ProjectFile "settings.gradle.kts" @'
+pluginManagement {
+    repositories {
+        google {
+            content {
+                includeGroupByRegex("com\\.android.*")
+                includeGroupByRegex("com\\.google.*")
+                includeGroupByRegex("androidx.*")
+            }
+        }
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+rootProject.name = "WiFiDirectShare"
+include(":app")
+'@
+
+Write-ProjectFile "build.gradle.kts" @'
+plugins {
+    id("com.android.application") version "9.0.1" apply false
+    id("org.jetbrains.kotlin.plugin.compose") version "2.3.0" apply false
+}
+'@
+
+Write-ProjectFile "gradle.properties" @'
+org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+android.useAndroidX=true
+kotlin.code.style=official
+android.nonTransitiveRClass=true
+'@
+
+Write-ProjectFile "gradle\wrapper\gradle-wrapper.properties" @'
+distributionBase=GRADLE_USER_HOME
+distributionPath=wrapper/dists
+distributionUrl=https\://services.gradle.org/distributions/gradle-9.1.0-bin.zip
+networkTimeout=10000
+validateDistributionUrl=true
+zipStoreBase=GRADLE_USER_HOME
+zipStorePath=wrapper/dists
+'@
+
+Write-ProjectFile "app\build.gradle.kts" @'
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.plugin.compose")
+}
+
+android {
+    namespace = "com.wifidirect.share"
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId = "com.wifidirect.share"
+        minSdk = 24
+        targetSdk = 36
+        versionCode = 1
+        versionName = "1.0.0"
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    buildFeatures {
+        compose = true
+    }
+
+    packaging {
+        resources {
+            excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        }
+    }
+}
+
+kotlin {
+    jvmToolchain(17)
+}
+
+dependencies {
+    implementation("androidx.core:core-ktx:1.19.1")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.10.0")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.10.0")
+    implementation("androidx.activity:activity-compose:1.13.0")
+
+    implementation(platform("androidx.compose:compose-bom:2026.01.00"))
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.ui:ui-graphics")
+    implementation("androidx.compose.ui:ui-tooling-preview")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-extended:1.7.8")
+
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.1")
+
+    implementation("com.google.zxing:core:3.5.3")
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
+
+    debugImplementation("androidx.compose.ui:ui-tooling")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
+}
+'@
+
+Write-ProjectFile "app\proguard-rules.pro" @'
+-keep class com.journeyapps.barcodescanner.** { *; }
+-keep class com.google.zxing.** { *; }
+'@
+
+Write-ProjectFile "app\src\main\AndroidManifest.xml" @'
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-feature
+        android:name="android.hardware.wifi.direct"
+        android:required="true" />
+    <uses-feature
+        android:name="android.hardware.camera"
+        android:required="false" />
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+
+    <uses-permission
+        android:name="android.permission.NEARBY_WIFI_DEVICES"
+        android:usesPermissionFlags="neverForLocation"
+        tools:targetApi="tiramisu" />
+
+    <uses-permission
+        android:name="android.permission.ACCESS_FINE_LOCATION"
+        android:maxSdkVersion="32" />
+    <uses-permission
+        android:name="android.permission.ACCESS_COARSE_LOCATION"
+        android:maxSdkVersion="32" />
+
+    <uses-permission android:name="android.permission.CAMERA" />
+
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
+
+    <application
+        android:allowBackup="true"
+        android:hardwareAccelerated="true"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.WiFiDirectShare">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".qr.PortraitCaptureActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:stateNotNeeded="true"
+            android:theme="@style/zxing_CaptureTheme" />
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
+    </application>
+
+</manifest>
+'@
+
+Write-ProjectFile "app\src\main\res\values\strings.xml" @'
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">WiFi Direct Share</string>
+</resources>
+'@
+
+Write-ProjectFile "app\src\main\res\values\themes.xml" @'
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.WiFiDirectShare" parent="android:Theme.Material.Light.NoActionBar" />
+</resources>
+'@
+
+Write-ProjectFile "app\src\main\res\xml\file_paths.xml" @'
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <external-path
+        name="downloads"
+        path="Download/WiFiDirectShare/" />
+</paths>
+'@
+
+Write-ProjectFile "app\src\main\java\com\wifidirect\share\model\TransferModels.kt" @'
+package com.wifidirect.share.model
+
+import android.net.Uri
+
+const val DEFAULT_TRANSFER_PORT = 8988
+const val PROTOCOL_MAGIC = 0x57464454 // "WFDT"
+const val PROTOCOL_VERSION = 1
+
+enum class AppMode {
+    SEND,
+    RECEIVE
+}
+
+data class PeerDevice(
+    val name: String,
+    val address: String,
+    val status: Int,
+    val isGroupOwner: Boolean
+)
+
+data class QrPeerPayload(
+    val version: Int = 1,
+    val deviceName: String,
+    val deviceAddress: String,
+    val networkName: String,
+    val passphrase: String,
+    val port: Int = DEFAULT_TRANSFER_PORT
+)
+
+data class SelectedFile(
+    val uri: Uri,
+    val name: String,
+    val sizeBytes: Long,
+    val mimeType: String
+)
+
+data class ReceivedFileItem(
+    val name: String,
+    val sizeBytes: Long,
+    val mimeType: String,
+    val uri: Uri,
+    val timestampMillis: Long
+)
+
+sealed interface TransferStatus {
+    data object Idle : TransferStatus
+    data object Listening : TransferStatus
+    data class Connecting(val message: String) : TransferStatus
+    data class InProgress(
+        val isSending: Boolean,
+        val currentFileName: String,
+        val currentFileIndex: Int,
+        val totalFiles: Int,
+        val bytesTransferred: Long,
+        val totalBytes: Long,
+        val speedBytesPerSec: Long
+    ) : TransferStatus
+
+    data class Completed(
+        val isSending: Boolean,
+        val fileCount: Int,
+        val totalBytes: Long
+    ) : TransferStatus
+
+    data class Error(val message: String) : TransferStatus
+}
+
+data class WifiDirectState(
+    val isWifiP2pEnabled: Boolean = false,
+    val thisDeviceName: String = "Android Device",
+    val thisDeviceAddress: String = "",
+    val isGroupFormed: Boolean = false,
+    val isGroupOwner: Boolean = false,
+    val groupOwnerAddress: String? = null,
+    val groupNetworkName: String = "",
+    val groupPassphrase: String = "",
+    val isDiscovering: Boolean = false,
+    val peers: List<PeerDevice> = emptyList(),
+    val statusMessage: String = "Ready"
+)
+
+fun formatByteSize(bytes: Long): String {
+    if (bytes < 1024) return "$bytes B"
+    val kb = bytes / 1024.0
+    if (kb < 1024) return String.format("%.1f KB", kb)
+    val mb = kb / 1024.0
+    if (mb < 1024) return String.format("%.2f MB", mb)
+    val gb = mb / 1024.0
+    return String.format("%.2f GB", gb)
+}
+'@
+
+Write-ProjectFile "app\src\main\java\com\wifidirect\share\qr\PortraitCaptureActivity.kt" @'
+package com.wifidirect.share.qr
+
+import com.journeyapps.barcodescanner.CaptureActivity
+
+class PortraitCaptureActivity : CaptureActivity()
+'@
+
+Write-ProjectFile "app\src\main\java\com\wifidirect\share\qr\QrCodeManager.kt" @'
+package com.wifidirect.share.qr
+
+import android.graphics.Bitmap
+import android.graphics.Color
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
+import com.google.zxing.qrcode.QRCodeWriter
+import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
+import com.wifidirect.share.model.DEFAULT_TRANSFER_PORT
+import com.wifidirect.share.model.QrPeerPayload
+import org.json.JSONObject
+
+object QrCodeManager {
+
+    fun encodePayload(payload: QrPeerPayload): String {
+        val json = JSONObject().apply {
+            put("v", payload.version)
+            put("name", payload.deviceName)
+            put("mac", payload.deviceAddress)
+            put("ssid", payload.networkName)
+            put("pass", payload.passphrase)
+            put("port", payload.port)
+        }
+        return json.toString()
+    }
+
+    fun parsePayload(raw: String): QrPeerPayload? {
+        return try {
+            val json = JSONObject(raw.trim())
+            val version = json.optInt("v", 1)
+            val name = json.optString("name", "")
+            val mac = json.optString("mac", "")
+            val ssid = json.optString("ssid", "")
+            val pass = json.optString("pass", "")
+            val port = json.optInt("port", DEFAULT_TRANSFER_PORT)
+
+            if (ssid.isBlank() && mac.isBlank() && name.isBlank()) {
+                null
+            } else {
+                QrPeerPayload(
+                    version = version,
+                    deviceName = name,
+                    deviceAddress = mac,
+                    networkName = ssid,
+                    passphrase = pass,
+                    port = port
+                )
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun generateQrBitmap(payload: QrPeerPayload, sizePx: Int = 720): Bitmap {
+        val content = encodePayload(payload)
+        val hints = mapOf(
+            EncodeHintType.CHARACTER_SET to "UTF-8",
+            EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M,
+            EncodeHintType.MARGIN to 2
+        )
+        val bitMatrix = QRCodeWriter().encode(
+            content,
+            BarcodeFormat.QR_CODE,
+            sizePx,
+            sizePx,
+            hints
+        )
+
+        val width = bitMatrix.width
+        val height = bitMatrix.height
+        val pixels = IntArray(width * height)
+        for (y in 0 until height) {
+            val offset = y * width
+            for (x in 0 until width) {
+                pixels[offset + x] = if (bitMatrix[x, y]) Color.BLACK else Color.WHITE
+            }
+        }
+        return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
+            setPixels(pixels, 0, width, 0, 0, width, height)
+        }
+    }
+}
+'@
+
+Write-ProjectFile "app\src\main\java\com\wifidirect\share\wifi\WifiDirectBroadcastReceiver.kt" @'
+package com.wifidirect.share.wifi
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.net.wifi.p2p.WifiP2pDevice
+import android.net.wifi.p2p.WifiP2pManager
+import android.os.Build
+
+class WifiDirectBroadcastReceiver(
+    private val manager: WifiDirectManager
+) : BroadcastReceiver() {
+
+    override fun onReceive(context: Context?, intent: Intent?) {
+        if (intent == null) return
+
+        when (intent.action) {
+            WifiP2pManager.WIFI_P2P_STATE_CHANGED_ACTION -> {
+                val state = intent.getIntExtra(
+                    WifiP2pManager.EXTRA_WIFI_STATE,
+                    WifiP2pManager.WIFI_P2P_STATE_DISABLED
+                )
+                manager.onP2pStateChanged(state == WifiP2pManager.WIFI_P2P_STATE_ENABLED)
+            }
+
+            WifiP2pManager.WIFI_P2P_PEERS_CHANGED_ACTION -> {
+                manager.onPeersChanged()
+            }
+
+            WifiP2pManager.WIFI_P2P_CONNECTION_CHANGED_ACTION -> {
+                manager.onConnectionChanged()
+            }
+
+            WifiP2pManager.WIFI_P2P_THIS_DEVICE_CHANGED_ACTION -> {
+                val device = extractDeviceExtra(intent)
+                manager.onThisDeviceChanged(device)
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun extractDeviceExtra(intent: Intent): WifiP2pDevice? {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            intent.getParcelableExtra(
+                WifiP2pManager.EXTRA_WIFI_P2P_DEVICE,
+                WifiP2pDevice::class.java
+            )
+        } else {
+            intent.getParcelableExtra(WifiP2pManager.EXTRA_WIFI_P2P_DEVICE)
+        }
+    }
+}
+'@
+
+Write-ProjectFile "app\src\main\java\com\wifidirect\share\wifi\WifiDirectManager.kt" @'
+package com.wifidirect.share.wifi
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.net.MacAddress
+import android.net.wifi.WpsInfo
+import android.net.wifi.p2p.WifiP2pConfig
+import android.net.wifi.p2p.WifiP2pDevice
+import android.net.wifi.p2p.WifiP2pManager
+import android.os.Build
+import android.os.Looper
+import androidx.core.content.ContextCompat
+import com.wifidirect.share.model.DEFAULT_TRANSFER_PORT
+import com.wifidirect.share.model.PeerDevice
+import com.wifidirect.share.model.QrPeerPayload
+import com.wifidirect.share.model.WifiDirectState
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+
+class WifiDirectManager(private val context: Context) {
+
+    private val appContext = context.applicationContext
+    private val wifiP2pManager: WifiP2pManager? =
+        appContext.getSystemService(Context.WIFI_P2P_SERVICE) as? WifiP2pManager
+    private var channel: WifiP2pManager.Channel? = null
+    private var receiver: WifiDirectBroadcastReceiver? = null
+    private var isRegistered = false
+
+    private val _state = MutableStateFlow(WifiDirectState())
+    val state: StateFlow<WifiDirectState> = _state.asStateFlow()
+
+    private var pendingPeerNameToConnect: String? = null
+    private var pendingQrSuccessCallback: (() -> Unit)? = null
+    private var pendingQrErrorCallback: ((String) -> Unit)? = null
+
+    fun hasRequiredWifiPermissions(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(
+                appContext,
+                Manifest.permission.NEARBY_WIFI_DEVICES
+            ) == PackageManager.PERMISSION_GRANTED
+        } else {
+            ContextCompat.checkSelfPermission(
+                appContext,
+                Manifest.permission.ACCESS_FINE_LOCATION
+            ) == PackageManager.PERMISSION_GRANTED
+        }
+    }
+
+    fun initialize() {
+        val manager = wifiP2pManager ?: run {
+            _state.update { it.copy(statusMessage = "Wi-Fi Direct is not supported on this device") }
+            return
+        }
+
+        if (channel == null) {
+            channel = manager.initialize(appContext, Looper.getMainLooper()) {
+                _state.update { it.copy(statusMessage = "Wi-Fi Direct channel lost, reinitializing") }
+            }
+        }
+
+        if (!isRegistered) {
+            val intentFilter = IntentFilter().apply {
+                addAction(WifiP2pManager.WIFI_P2P_STATE_CHANGED_ACTION)
+                addAction(WifiP2pManager.WIFI_P2P_PEERS_CHANGED_ACTION)
+                addAction(WifiP2pManager.WIFI_P2P_CONNECTION_CHANGED_ACTION)
+                addAction(WifiP2pManager.WIFI_P2P_THIS_DEVICE_CHANGED_ACTION)
+            }
+            val broadcastReceiver = WifiDirectBroadcastReceiver(this)
+            ContextCompat.registerReceiver(
+                appContext,
+                broadcastReceiver,
+                intentFilter,
+                ContextCompat.RECEIVER_EXPORTED
+            )
+            receiver = broadcastReceiver
+            isRegistered = true
+        }
+
+        requestLocalDeviceInfo()
+        refreshGroupAndConnectionInfo()
+    }
+
+    fun release() {
+        if (isRegistered && receiver != null) {
+            try {
+                appContext.unregisterReceiver(receiver)
+            } catch (_: IllegalArgumentException) {
+            }
+            isRegistered = false
+            receiver = null
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    fun requestLocalDeviceInfo() {
+        val manager = wifiP2pManager ?: return
+        val ch = channel ?: return
+        if (!hasRequiredWifiPermissions()) return
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            try {
+                manager.requestDeviceInfo(ch) { device ->
+                    if (device != null) {
+                        onThisDeviceChanged(device)
+                    }
+                }
+            } catch (_: SecurityException) {
+            }
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    fun startPeerDiscovery() {
+        val manager = wifiP2pManager ?: return
+        val ch = channel ?: return
+        if (!hasRequiredWifiPermissions()) {
+            _state.update { it.copy(statusMessage = "Missing Nearby Wi-Fi / Location permission") }
+            return
+        }
+
+        try {
+            manager.discoverPeers(ch, object : WifiP2pManager.ActionListener {
+                override fun onSuccess() {
+                    _state.update {
+                        it.copy(
+                            isDiscovering = true,
+                            statusMessage = "Discovering nearby Wi-Fi Direct devices..."
+                        )
+                    }
+                }
+
+                override fun onFailure(reason: Int) {
+                    _state.update {
+                        it.copy(
+                            isDiscovering = false,
+                            statusMessage = "Discovery failed: ${p2pErrorReason(reason)}"
+                        )
+                    }
+                }
+            })
+        } catch (e: SecurityException) {
+            _state.update { it.copy(statusMessage = "Permission error: ${e.message}") }
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    fun stopPeerDiscovery() {
+        val manager = wifiP2pManager ?: return
+        val ch = channel ?: return
+        try {
+            manager.stopPeerDiscovery(ch, object : WifiP2pManager.ActionListener {
+                override fun onSuccess() {
+                    _state.update { it.copy(isDiscovering = false) }
+                }
+
+                override fun onFailure(reason: Int) {
+                    _state.update { it.copy(isDiscovering = false) }
+                }
+            })
+        } catch (_: SecurityException) {
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    fun createReceiveGroup(
+        onGroupReady: (QrPeerPayload) -> Unit,
+        onError: (String) -> Unit
+    ) {
+        val manager = wifiP2pManager
+        val ch = channel
+        if (manager == null || ch == null) {
+            onError("Wi-Fi Direct is unavailable on this device")
+            return
+        }
+        if (!hasRequiredWifiPermissions()) {
+            onError("Grant Nearby Wi-Fi / Location permission first")
+            return
+        }
+        if (!_state.value.isWifiP2pEnabled) {
+            onError("Please turn Wi-Fi ON to receive files")
+            return
+        }
+
+        removeGroup {
+            try {
+                manager.createGroup(ch, object : WifiP2pManager.ActionListener {
+                    override fun onSuccess() {
+                        _state.update { it.copy(statusMessage = "Creating Wi-Fi Direct group...") }
+                        fetchGroupPayloadWithRetry(attempt = 0, onGroupReady = onGroupReady, onError = onError)
+                    }
+
+                    override fun onFailure(reason: Int) {
+                        val msg = "Failed to create Wi-Fi Direct group: ${p2pErrorReason(reason)}"
+                        _state.update { it.copy(statusMessage = msg) }
+                        onError(msg)
+                    }
+                })
+            } catch (e: SecurityException) {
+                onError("Permission error: ${e.message}")
+            }
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun fetchGroupPayloadWithRetry(
+        attempt: Int,
+        onGroupReady: (QrPeerPayload) -> Unit,
+        onError: (String) -> Unit
+    ) {
+        val manager = wifiP2pManager ?: return
+        val ch = channel ?: return
+        if (!hasRequiredWifiPermissions()) return
+
+        try {
+            manager.requestGroupInfo(ch) { group ->
+                if (group != null && !group.networkName.isNullOrBlank()) {
+                    val ownerName = group.owner?.deviceName?.takeIf { it.isNotBlank() }
+                        ?: _state.value.thisDeviceName
+                    val ownerMac = group.owner?.deviceAddress.orEmpty()
+                    val ssid = group.networkName.orEmpty()
+                    val pass = group.passphrase.orEmpty()
+
+                    _state.update {
+                        it.copy(
+                            isGroupFormed = true,
+                            isGroupOwner = true,
+                            groupNetworkName = ssid,
+                            groupPassphrase = pass,
+                            statusMessage = "Group active: $ssid"
+                        )
+                    }
+
+                    onGroupReady(
+                        QrPeerPayload(
+                            deviceName = ownerName,
+                            deviceAddress = ownerMac,
+                            networkName = ssid,
+                            passphrase = pass,
+                            port = DEFAULT_TRANSFER_PORT
+                        )
+                    )
+                } else if (attempt < 8) {
+                    android.os.Handler(Looper.getMainLooper()).postDelayed({
+                        fetchGroupPayloadWithRetry(attempt + 1, onGroupReady, onError)
+                    }, 350)
+                } else {
+                    val fallback = QrPeerPayload(
+                        deviceName = _state.value.thisDeviceName,
+                        deviceAddress = _state.value.thisDeviceAddress,
+                        networkName = "",
+                        passphrase = "",
+                        port = DEFAULT_TRANSFER_PORT
+                    )
+                    if (fallback.deviceAddress.isNotBlank() || fallback.deviceName.isNotBlank()) {
+                        onGroupReady(fallback)
+                    } else {
+                        onError("Could not read Wi-Fi Direct group credentials")
+                    }
+                }
+            }
+        } catch (e: SecurityException) {
+            onError("Permission error: ${e.message}")
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    fun removeGroup(onDone: (() -> Unit)? = null) {
+        val manager = wifiP2pManager
+        val ch = channel
+        if (manager == null || ch == null) {
+            onDone?.invoke()
+            return
+        }
+
+        try {
+            manager.requestGroupInfo(ch) { existingGroup ->
+                if (existingGroup == null) {
+                    _state.update {
+                        it.copy(
+                            isGroupFormed = false,
+                            isGroupOwner = false,
+                            groupOwnerAddress = null,
+                            groupNetworkName = "",
+                            groupPassphrase = ""
+                        )
+                    }
+                    onDone?.invoke()
+                } else {
+                    manager.removeGroup(ch, object : WifiP2pManager.ActionListener {
+                        override fun onSuccess() {
+                            _state.update {
+                                it.copy(
+                                    isGroupFormed = false,
+                                    isGroupOwner = false,
+                                    groupOwnerAddress = null,
+                                    groupNetworkName = "",
+                                    groupPassphrase = "",
+                                    statusMessage = "Disconnected from Wi-Fi Direct group"
+                                )
+                            }
+                            onDone?.invoke()
+                        }
+
+                        override fun onFailure(reason: Int) {
+                            onDone?.invoke()
+                        }
+                    })
+                }
+            }
+        } catch (_: SecurityException) {
+            onDone?.invoke()
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    fun connectWithQrPayload(
+        payload: QrPeerPayload,
+        onSuccess: () -> Unit,
+        onError: (String) -> Unit
+    ) {
+        val manager = wifiP2pManager
+        val ch = channel
+        if (manager == null || ch == null) {
+            onError("Wi-Fi Direct unavailable")
+            return
+        }
+        if (!hasRequiredWifiPermissions()) {
+            onError("Grant Nearby Wi-Fi / Location permission first")
+            return
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            payload.networkName.isNotBlank() &&
+            payload.passphrase.isNotBlank()
+        ) {
+            val builder = WifiP2pConfig.Builder()
+                .setNetworkName(payload.networkName)
+                .setPassphrase(payload.passphrase)
+                .enablePersistentMode(false)
+
+            val mac = payload.deviceAddress
+            if (isValidPeerMac(mac)) {
+                try {
+                    builder.setDeviceAddress(MacAddress.fromString(mac))
+                } catch (_: IllegalArgumentException) {
+                }
+            }
+
+            try {
+                _state.update { it.copy(statusMessage = "Joining ${payload.networkName}...") }
+                manager.connect(ch, builder.build(), object : WifiP2pManager.ActionListener {
+                    override fun onSuccess() {
+                        _state.update { it.copy(statusMessage = "Connection initiated via QR...") }
+                        onSuccess()
+                    }
+
+                    override fun onFailure(reason: Int) {
+                        val msg = "QR connection failed: ${p2pErrorReason(reason)}"
+                        _state.update { it.copy(statusMessage = msg) }
+                        onError(msg)
+                    }
+                })
+            } catch (e: SecurityException) {
+                onError("Permission error: ${e.message}")
+            }
+            return
+        }
+
+        if (isValidPeerMac(payload.deviceAddress)) {
+            connectToPeer(payload.deviceAddress, onSuccess, onError)
+        } else if (payload.deviceName.isNotBlank()) {
+            pendingPeerNameToConnect = payload.deviceName
+            pendingQrSuccessCallback = onSuccess
+            pendingQrErrorCallback = onError
+            startPeerDiscovery()
+        } else {
+            onError("QR code does not contain valid Wi-Fi Direct credentials")
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    fun connectToPeer(
+        deviceAddress: String,
+        onSuccess: () -> Unit = {},
+        onError: (String) -> Unit = {}
+    ) {
+        val manager = wifiP2pManager
+        val ch = channel
+        if (manager == null || ch == null) {
+            onError("Wi-Fi Direct unavailable")
+            return
+        }
+        if (!hasRequiredWifiPermissions()) {
+            onError("Grant Nearby Wi-Fi / Location permission first")
+            return
+        }
+
+        val config = WifiP2pConfig().apply {
+            this.deviceAddress = deviceAddress
+            wps.setup = WpsInfo.PBC
+            groupOwnerIntent = 0
+        }
+
+        try {
+            _state.update { it.copy(statusMessage = "Connecting to $deviceAddress...") }
+            manager.connect(ch, config, object : WifiP2pManager.ActionListener {
+                override fun onSuccess() {
+                    _state.update { it.copy(statusMessage = "Connection request sent...") }
+                    onSuccess()
+                }
+
+                override fun onFailure(reason: Int) {
+                    val msg = "Connect failed: ${p2pErrorReason(reason)}"
+                    _state.update { it.copy(statusMessage = msg) }
+                    onError(msg)
+                }
+            })
+        } catch (e: SecurityException) {
+            onError("Permission error: ${e.message}")
+        }
+    }
+
+    fun onP2pStateChanged(enabled: Boolean) {
+        _state.update {
+            it.copy(
+                isWifiP2pEnabled = enabled,
+                statusMessage = if (enabled) "Wi-Fi Direct ready" else "Turn Wi-Fi ON to use Wi-Fi Direct"
+            )
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    fun onPeersChanged() {
+        val manager = wifiP2pManager ?: return
+        val ch = channel ?: return
+        if (!hasRequiredWifiPermissions()) return
+
+        try {
+            manager.requestPeers(ch) { peerList ->
+                val mappedPeers = peerList.deviceList.map { device ->
+                    PeerDevice(
+                        name = device.deviceName.ifBlank { "Unknown Device" },
+                        address = device.deviceAddress.orEmpty(),
+                        status = device.status,
+                        isGroupOwner = device.isGroupOwner
+                    )
+                }
+                _state.update { it.copy(peers = mappedPeers) }
+
+                val targetName = pendingPeerNameToConnect
+                if (targetName != null) {
+                    val matched = mappedPeers.firstOrNull {
+                        it.name.equals(targetName, ignoreCase = true)
+                    }
+                    if (matched != null) {
+                        val successCb = pendingQrSuccessCallback ?: {}
+                        val errorCb = pendingQrErrorCallback ?: {}
+                        pendingPeerNameToConnect = null
+                        pendingQrSuccessCallback = null
+                        pendingQrErrorCallback = null
+                        connectToPeer(matched.address, successCb, errorCb)
+                    }
+                }
+            }
+        } catch (_: SecurityException) {
+        }
+    }
+
+    fun onConnectionChanged() {
+        refreshGroupAndConnectionInfo()
+    }
+
+    @SuppressLint("MissingPermission")
+    fun refreshGroupAndConnectionInfo() {
+        val manager = wifiP2pManager ?: return
+        val ch = channel ?: return
+
+        manager.requestConnectionInfo(ch) { info ->
+            if (info != null && info.groupFormed) {
+                val ownerIp = info.groupOwnerAddress?.hostAddress
+                _state.update {
+                    it.copy(
+                        isGroupFormed = true,
+                        isGroupOwner = info.isGroupOwner,
+                        groupOwnerAddress = ownerIp,
+                        isDiscovering = false,
+                        statusMessage = if (info.isGroupOwner) {
+                            "Connected (Group Owner / Host)"
+                        } else {
+                            "Connected to Host ($ownerIp)"
+                        }
+                    )
+                }
+
+                if (hasRequiredWifiPermissions()) {
+                    try {
+                        manager.requestGroupInfo(ch) { group ->
+                            if (group != null) {
+                                _state.update {
+                                    it.copy(
+                                        groupNetworkName = group.networkName.orEmpty(),
+                                        groupPassphrase = group.passphrase.orEmpty()
+                                    )
+                                }
+                            }
+                        }
+                    } catch (_: SecurityException) {
+                    }
+                }
+            } else {
+                _state.update {
+                    it.copy(
+                        isGroupFormed = false,
+                        isGroupOwner = false,
+                        groupOwnerAddress = null,
+                        groupNetworkName = "",
+                        groupPassphrase = ""
+                    )
+                }
+            }
+        }
+    }
+
+    fun onThisDeviceChanged(device: WifiP2pDevice?) {
+        if (device == null) return
+        _state.update {
+            it.copy(
+                thisDeviceName = device.deviceName.ifBlank { it.thisDeviceName },
+                thisDeviceAddress = device.deviceAddress.orEmpty()
+            )
+        }
+    }
+
+    private fun isValidPeerMac(mac: String): Boolean {
+        return mac.isNotBlank() && mac != "02:00:00:00:00:00"
+    }
+
+    private fun p2pErrorReason(reason: Int): String = when (reason) {
+        WifiP2pManager.P2P_UNSUPPORTED -> "Wi-Fi Direct unsupported"
+        WifiP2pManager.BUSY -> "Framework busy, try again"
+        WifiP2pManager.ERROR -> "Internal Wi-Fi Direct error"
+        else -> "Error code $reason"
+    }
+}
+'@
+
+Write-ProjectFile "app\src\main\java\com\wifidirect\share\transfer\FileTransferManager.kt" @'
+package com.wifidirect.share.transfer
+
+import android.content.ContentValues
+import android.content.Context
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import androidx.core.content.FileProvider
+import com.wifidirect.share.model.DEFAULT_TRANSFER_PORT
+import com.wifidirect.share.model.PROTOCOL_MAGIC
+import com.wifidirect.share.model.PROTOCOL_VERSION
+import com.wifidirect.share.model.ReceivedFileItem
+import com.wifidirect.share.model.SelectedFile
+import com.wifidirect.share.model.TransferStatus
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.io.OutputStream
+import java.net.InetSocketAddress
+import java.net.ServerSocket
+import java.net.Socket
+
+class FileTransferManager(private val context: Context) {
+
+    private val appContext = context.applicationContext
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private val _transferStatus = MutableStateFlow<TransferStatus>(TransferStatus.Idle)
+    val transferStatus: StateFlow<TransferStatus> = _transferStatus.asStateFlow()
+
+    private val _receivedFiles = MutableStateFlow<List<ReceivedFileItem>>(emptyList())
+    val receivedFiles: StateFlow<List<ReceivedFileItem>> = _receivedFiles.asStateFlow()
+
+    private var serverJob: Job? = null
+    private var serverSocket: ServerSocket? = null
+
+    fun startServer(port: Int = DEFAULT_TRANSFER_PORT) {
+        if (serverJob?.isActive == true) return
+
+        serverJob = scope.launch {
+            try {
+                val ss = ServerSocket().apply {
+                    reuseAddress = true
+                    bind(InetSocketAddress(port))
+                }
+                serverSocket = ss
+                _transferStatus.value = TransferStatus.Listening
+
+                while (isActive && !ss.isClosed) {
+                    val client = try {
+                        ss.accept()
+                    } catch (e: IOException) {
+                        if (isActive) {
+                            _transferStatus.value = TransferStatus.Error("Server accept error: ${e.message}")
+                        }
+                        break
+                    }
+                    handleIncomingClient(client)
+                    if (isActive && _transferStatus.value !is TransferStatus.Completed) {
+                        _transferStatus.value = TransferStatus.Listening
+                    }
+                }
+            } catch (e: Exception) {
+                if (isActive) {
+                    _transferStatus.value = TransferStatus.Error("Server failed: ${e.message}")
+                }
+            }
+        }
+    }
+
+    fun stopServer() {
+        serverJob?.cancel()
+        serverJob = null
+        try {
+            serverSocket?.close()
+        } catch (_: IOException) {
+        }
+        serverSocket = null
+        if (_transferStatus.value is TransferStatus.Listening) {
+            _transferStatus.value = TransferStatus.Idle
+        }
+    }
+
+    private fun handleIncomingClient(socket: Socket) {
+        socket.use { client ->
+            client.soTimeout = 30_000
+            val input = DataInputStream(BufferedInputStream(client.getInputStream(), BUFFER_SIZE))
+            val output = DataOutputStream(BufferedOutputStream(client.getOutputStream()))
+
+            try {
+                val magic = input.readInt()
+                if (magic != PROTOCOL_MAGIC) {
+                    _transferStatus.value = TransferStatus.Error("Invalid protocol header received")
+                    return
+                }
+                val version = input.readInt()
+                if (version != PROTOCOL_VERSION) {
+                    _transferStatus.value = TransferStatus.Error("Unsupported protocol version: $version")
+                    return
+                }
+
+                val fileCount = input.readInt()
+                if (fileCount <= 0) {
+                    _transferStatus.value = TransferStatus.Error("No files in transfer payload")
+                    return
+                }
+
+                var totalSessionBytes = 0L
+                val startTime = System.currentTimeMillis()
+                val buffer = ByteArray(BUFFER_SIZE)
+
+                for (index in 1..fileCount) {
+                    val nameLength = input.readInt()
+                    val nameBytes = ByteArray(nameLength)
+                    input.readFully(nameBytes)
+                    val safeName = sanitizeFileName(String(nameBytes, Charsets.UTF_8))
+
+                    val mimeLength = input.readInt()
+                    val mimeBytes = ByteArray(mimeLength)
+                    input.readFully(mimeBytes)
+                    val mimeType = String(mimeBytes, Charsets.UTF_8)
+                        .ifBlank { "application/octet-stream" }
+
+                    val fileSize = input.readLong()
+                    var remaining = fileSize
+                    var receivedForFile = 0L
+
+                    val savedTarget = createOutputTarget(safeName, mimeType)
+                    try {
+                        savedTarget.outputStream.use { fileOut ->
+                            while (remaining > 0L) {
+                                val toRead = minOf(buffer.size.toLong(), remaining).toInt()
+                                val read = input.read(buffer, 0, toRead)
+                                if (read == -1) {
+                                    throw IOException("Stream ended prematurely during $safeName")
+                                }
+                                fileOut.write(buffer, 0, read)
+                                remaining -= read
+                                receivedForFile += read
+                                totalSessionBytes += read
+
+                                val elapsedSec =
+                                    ((System.currentTimeMillis() - startTime).coerceAtLeast(1L)) / 1000.0
+                                val speed = (totalSessionBytes / elapsedSec).toLong()
+
+                                _transferStatus.value = TransferStatus.InProgress(
+                                    isSending = false,
+                                    currentFileName = safeName,
+                                    currentFileIndex = index,
+                                    totalFiles = fileCount,
+                                    bytesTransferred = receivedForFile,
+                                    totalBytes = fileSize,
+                                    speedBytesPerSec = speed
+                                )
+                            }
+                            fileOut.flush()
+                        }
+                        savedTarget.onFinalize()
+
+                        val item = ReceivedFileItem(
+                            name = safeName,
+                            sizeBytes = fileSize,
+                            mimeType = mimeType,
+                            uri = savedTarget.uri,
+                            timestampMillis = System.currentTimeMillis()
+                        )
+                        _receivedFiles.update { listOf(item) + it }
+                    } catch (e: Exception) {
+                        savedTarget.onAbort()
+                        throw e
+                    }
+                }
+
+                output.writeByte(1)
+                output.flush()
+
+                _transferStatus.value = TransferStatus.Completed(
+                    isSending = false,
+                    fileCount = fileCount,
+                    totalBytes = totalSessionBytes
+                )
+            } catch (e: Exception) {
+                _transferStatus.value = TransferStatus.Error("Receive failed: ${e.message}")
+            }
+        }
+    }
+
+    suspend fun sendFiles(
+        hostAddress: String,
+        port: Int = DEFAULT_TRANSFER_PORT,
+        files: List<SelectedFile>
+    ) = withContext(Dispatchers.IO) {
+        if (files.isEmpty()) {
+            _transferStatus.value = TransferStatus.Error("No files selected to send")
+            return@withContext
+        }
+
+        _transferStatus.value = TransferStatus.Connecting("Connecting to $hostAddress:$port...")
+
+        val socket = connectWithRetry(hostAddress, port)
+        if (socket == null) {
+            _transferStatus.value = TransferStatus.Error(
+                "Could not connect to receiver at $hostAddress:$port. Ensure receiver mode is active."
+            )
+            return@withContext
+        }
+
+        socket.use { client ->
+            try {
+                client.soTimeout = 30_000
+                val output = DataOutputStream(BufferedOutputStream(client.getOutputStream(), BUFFER_SIZE))
+                val input = DataInputStream(BufferedInputStream(client.getInputStream()))
+
+                output.writeInt(PROTOCOL_MAGIC)
+                output.writeInt(PROTOCOL_VERSION)
+                output.writeInt(files.size)
+
+                val totalBytesAllFiles = files.sumOf { it.sizeBytes.coerceAtLeast(0L) }
+                var totalSentSession = 0L
+                val startTime = System.currentTimeMillis()
+                val buffer = ByteArray(BUFFER_SIZE)
+
+                files.forEachIndexed { idx, file ->
+                    val fileIndex = idx + 1
+                    val nameBytes = file.name.toByteArray(Charsets.UTF_8)
+                    val mimeBytes = file.mimeType.toByteArray(Charsets.UTF_8)
+
+                    val actualSize = resolveExactSize(file)
+                    output.writeInt(nameBytes.size)
+                    output.write(nameBytes)
+                    output.writeInt(mimeBytes.size)
+                    output.write(mimeBytes)
+                    output.writeLong(actualSize)
+
+                    var sentForFile = 0L
+                    appContext.contentResolver.openInputStream(file.uri)?.use { fileIn ->
+                        while (true) {
+                            val read = fileIn.read(buffer)
+                            if (read == -1) break
+                            output.write(buffer, 0, read)
+                            sentForFile += read
+                            totalSentSession += read
+
+                            val elapsedSec =
+                                ((System.currentTimeMillis() - startTime).coerceAtLeast(1L)) / 1000.0
+                            val speed = (totalSentSession / elapsedSec).toLong()
+
+                            _transferStatus.value = TransferStatus.InProgress(
+                                isSending = true,
+                                currentFileName = file.name,
+                                currentFileIndex = fileIndex,
+                                totalFiles = files.size,
+                                bytesTransferred = sentForFile,
+                                totalBytes = actualSize.coerceAtLeast(sentForFile),
+                                speedBytesPerSec = speed
+                            )
+                        }
+                    } ?: throw IOException("Unable to read selected file: ${file.name}")
+                }
+
+                output.flush()
+
+                val ack = input.readByte().toInt()
+                if (ack != 1) {
+                    throw IOException("Receiver did not confirm transfer completion")
+                }
+
+                _transferStatus.value = TransferStatus.Completed(
+                    isSending = true,
+                    fileCount = files.size,
+                    totalBytes = totalBytesAllFiles.coerceAtLeast(totalSentSession)
+                )
+            } catch (e: Exception) {
+                _transferStatus.value = TransferStatus.Error("Send failed: ${e.message}")
+            }
+        }
+    }
+
+    fun resetStatus() {
+        _transferStatus.value = if (serverJob?.isActive == true) {
+            TransferStatus.Listening
+        } else {
+            TransferStatus.Idle
+        }
+    }
+
+    private suspend fun connectWithRetry(
+        host: String,
+        port: Int,
+        maxAttempts: Int = 6
+    ): Socket? {
+        repeat(maxAttempts) { attempt ->
+            try {
+                val socket = Socket()
+                socket.connect(InetSocketAddress(host, port), 5_000)
+                return socket
+            } catch (_: IOException) {
+                if (attempt < maxAttempts - 1) {
+                    delay(1_000)
+                }
+            }
+        }
+        return null
+    }
+
+    private fun resolveExactSize(file: SelectedFile): Long {
+        if (file.sizeBytes > 0L) return file.sizeBytes
+        appContext.contentResolver.openAssetFileDescriptor(file.uri, "r")?.use { afd ->
+            if (afd.length >= 0L) return afd.length
+        }
+        return appContext.contentResolver.openInputStream(file.uri)?.use { stream ->
+            var count = 0L
+            val tmp = ByteArray(8192)
+            while (true) {
+                val r = stream.read(tmp)
+                if (r == -1) break
+                count += r
+            }
+            count
+        } ?: 0L
+    }
+
+    private data class OutputTarget(
+        val uri: Uri,
+        val outputStream: OutputStream,
+        val onFinalize: () -> Unit,
+        val onAbort: () -> Unit
+    )
+
+    private fun createOutputTarget(fileName: String, mimeType: String): OutputTarget {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val resolver = appContext.contentResolver
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+                put(MediaStore.Downloads.MIME_TYPE, mimeType)
+                put(
+                    MediaStore.Downloads.RELATIVE_PATH,
+                    "${Environment.DIRECTORY_DOWNLOADS}/WiFiDirectShare"
+                )
+                put(MediaStore.Downloads.IS_PENDING, 1)
+            }
+            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                ?: throw IOException("Failed to create MediaStore entry for $fileName")
+            val stream = resolver.openOutputStream(uri)
+                ?: throw IOException("Failed to open MediaStore output stream for $fileName")
+
+            return OutputTarget(
+                uri = uri,
+                outputStream = stream,
+                onFinalize = {
+                    val doneValues = ContentValues().apply {
+                        put(MediaStore.Downloads.IS_PENDING, 0)
+                    }
+                    resolver.update(uri, doneValues, null, null)
+                },
+                onAbort = {
+                    resolver.delete(uri, null, null)
+                }
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            val downloadsDir = Environment.getExternalStoragePublicDirectory(
+                Environment.DIRECTORY_DOWNLOADS
+            )
+            val targetDir = File(downloadsDir, "WiFiDirectShare").apply {
+                if (!exists()) mkdirs()
+            }
+            var targetFile = File(targetDir, fileName)
+            var counter = 1
+            val dotIdx = fileName.lastIndexOf('.')
+            val base = if (dotIdx > 0) fileName.substring(0, dotIdx) else fileName
+            val ext = if (dotIdx > 0) fileName.substring(dotIdx) else ""
+            while (targetFile.exists()) {
+                targetFile = File(targetDir, "${base}_$counter$ext")
+                counter++
+            }
+
+            val uri = FileProvider.getUriForFile(
+                appContext,
+                "${appContext.packageName}.fileprovider",
+                targetFile
+            )
+            return OutputTarget(
+                uri = uri,
+                outputStream = FileOutputStream(targetFile),
+                onFinalize = {},
+                onAbort = { targetFile.delete() }
+            )
+        }
+    }
+
+    private fun sanitizeFileName(raw: String): String {
+        val base = raw.substringAfterLast('/').substringAfterLast('\\').trim()
+        return base.ifBlank { "received_file_${System.currentTimeMillis()}" }
+    }
+
+    companion object {
+        private const val BUFFER_SIZE = 64 * 1024
+    }
+}
+'@
+
+Write-ProjectFile "app\src\main\java\com\wifidirect\share\viewmodel\MainViewModel.kt" @'
+package com.wifidirect.share.viewmodel
+
+import android.Manifest
+import android.app.Application
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Build
+import android.provider.OpenableColumns
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.wifidirect.share.model.AppMode
+import com.wifidirect.share.model.DEFAULT_TRANSFER_PORT
+import com.wifidirect.share.model.PeerDevice
+import com.wifidirect.share.model.QrPeerPayload
+import com.wifidirect.share.model.ReceivedFileItem
+import com.wifidirect.share.model.SelectedFile
+import com.wifidirect.share.model.TransferStatus
+import com.wifidirect.share.model.WifiDirectState
+import com.wifidirect.share.qr.QrCodeManager
+import com.wifidirect.share.transfer.FileTransferManager
+import com.wifidirect.share.wifi.WifiDirectManager
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+class MainViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val appContext = application.applicationContext
+    private val wifiDirectManager = WifiDirectManager(appContext)
+    private val fileTransferManager = FileTransferManager(appContext)
+
+    val wifiState: StateFlow<WifiDirectState> = wifiDirectManager.state
+    val transferStatus: StateFlow<TransferStatus> = fileTransferManager.transferStatus
+    val receivedFiles: StateFlow<List<ReceivedFileItem>> = fileTransferManager.receivedFiles
+
+    private val _mode = MutableStateFlow(AppMode.SEND)
+    val mode: StateFlow<AppMode> = _mode.asStateFlow()
+
+    private val _selectedFiles = MutableStateFlow<List<SelectedFile>>(emptyList())
+    val selectedFiles: StateFlow<List<SelectedFile>> = _selectedFiles.asStateFlow()
+
+    private val _qrBitmap = MutableStateFlow<Bitmap?>(null)
+    val qrBitmap: StateFlow<Bitmap?> = _qrBitmap.asStateFlow()
+
+    private val _activeQrPayload = MutableStateFlow<QrPeerPayload?>(null)
+    val activeQrPayload: StateFlow<QrPeerPayload?> = _activeQrPayload.asStateFlow()
+
+    private val _uiMessage = MutableStateFlow<String?>(null)
+    val uiMessage: StateFlow<String?> = _uiMessage.asStateFlow()
+
+    private val _permissionsGranted = MutableStateFlow(false)
+    val permissionsGranted: StateFlow<Boolean> = _permissionsGranted.asStateFlow()
+
+    private var pendingAutoSend = false
+    private var pendingPort = DEFAULT_TRANSFER_PORT
+
+    init {
+        refreshPermissionStatus()
+        wifiDirectManager.initialize()
+
+        viewModelScope.launch {
+            wifiState.collectLatest { state ->
+                if (pendingAutoSend &&
+                    state.isGroupFormed &&
+                    !state.isGroupOwner &&
+                    !state.groupOwnerAddress.isNullOrBlank()
+                ) {
+                    pendingAutoSend = false
+                    sendSelectedFilesNow(state.groupOwnerAddress, pendingPort)
+                }
+            }
+        }
+    }
+
+    fun requiredAppPermissions(): Array<String> {
+        val perms = mutableListOf(Manifest.permission.CAMERA)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            perms.add(Manifest.permission.NEARBY_WIFI_DEVICES)
+        } else {
+            perms.add(Manifest.permission.ACCESS_FINE_LOCATION)
+            perms.add(Manifest.permission.ACCESS_COARSE_LOCATION)
+        }
+        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P) {
+            perms.add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        }
+        return perms.toTypedArray()
+    }
+
+    fun refreshPermissionStatus() {
+        val allGranted = requiredAppPermissions().all { permission ->
+            ContextCompat.checkSelfPermission(appContext, permission) ==
+                PackageManager.PERMISSION_GRANTED
+        }
+        _permissionsGranted.value = allGranted
+        if (allGranted) {
+            wifiDirectManager.requestLocalDeviceInfo()
+        }
+    }
+
+    fun setMode(newMode: AppMode) {
+        if (_mode.value == newMode) return
+        _mode.value = newMode
+        if (newMode == AppMode.SEND) {
+            fileTransferManager.stopServer()
+            _qrBitmap.value = null
+            _activeQrPayload.value = null
+        } else {
+            wifiDirectManager.stopPeerDiscovery()
+        }
+    }
+
+    fun addSelectedUris(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        val newFiles = uris.mapNotNull { uri -> queryFileMetadata(uri) }
+        _selectedFiles.update { current ->
+            val existingUris = current.map { it.uri }.toSet()
+            current + newFiles.filterNot { it.uri in existingUris }
+        }
+    }
+
+    fun removeSelectedFile(uri: Uri) {
+        _selectedFiles.update { list -> list.filterNot { it.uri == uri } }
+    }
+
+    fun clearSelectedFiles() {
+        _selectedFiles.value = emptyList()
+    }
+
+    fun startReceivingMode() {
+        if (!wifiDirectManager.hasRequiredWifiPermissions()) {
+            _uiMessage.value = "Please grant the required permissions first."
+            return
+        }
+        fileTransferManager.startServer(DEFAULT_TRANSFER_PORT)
+        wifiDirectManager.createReceiveGroup(
+            onGroupReady = { payload ->
+                _activeQrPayload.value = payload
+                _qrBitmap.value = QrCodeManager.generateQrBitmap(payload)
+            },
+            onError = { msg ->
+                _uiMessage.value = msg
+                fileTransferManager.stopServer()
+            }
+        )
+    }
+
+    fun stopReceivingMode() {
+        fileTransferManager.stopServer()
+        wifiDirectManager.removeGroup()
+        _qrBitmap.value = null
+        _activeQrPayload.value = null
+    }
+
+    fun discoverPeers() {
+        wifiDirectManager.startPeerDiscovery()
+    }
+
+    fun connectToPeer(peer: PeerDevice) {
+        pendingPort = DEFAULT_TRANSFER_PORT
+        pendingAutoSend = _selectedFiles.value.isNotEmpty()
+        wifiDirectManager.connectToPeer(
+            deviceAddress = peer.address,
+            onError = { msg ->
+                pendingAutoSend = false
+                _uiMessage.value = msg
+            }
+        )
+    }
+
+    fun onQrScanned(rawContent: String) {
+        val payload = QrCodeManager.parsePayload(rawContent)
+        if (payload == null) {
+            _uiMessage.value = "Invalid QR code. Scan a QR code generated by WiFi Direct Share."
+            return
+        }
+
+        pendingPort = payload.port
+        pendingAutoSend = _selectedFiles.value.isNotEmpty()
+
+        val currentWifi = wifiState.value
+        if (currentWifi.isGroupFormed &&
+            !currentWifi.isGroupOwner &&
+            !currentWifi.groupOwnerAddress.isNullOrBlank()
+        ) {
+            if (pendingAutoSend) {
+                pendingAutoSend = false
+                sendSelectedFilesNow(currentWifi.groupOwnerAddress, pendingPort)
+            } else {
+                _uiMessage.value = "Already connected to ${currentWifi.groupOwnerAddress}"
+            }
+            return
+        }
+
+        wifiDirectManager.connectWithQrPayload(
+            payload = payload,
+            onSuccess = {
+                _uiMessage.value = if (pendingAutoSend) {
+                    "Connecting to ${payload.deviceName}. Transfer will begin automatically..."
+                } else {
+                    "Connecting to ${payload.deviceName}..."
+                }
+            },
+            onError = { msg ->
+                pendingAutoSend = false
+                _uiMessage.value = msg
+            }
+        )
+    }
+
+    fun sendSelectedFilesNow(
+        hostAddress: String? = wifiState.value.groupOwnerAddress,
+        port: Int = pendingPort
+    ) {
+        val files = _selectedFiles.value
+        if (files.isEmpty()) {
+            _uiMessage.value = "Select at least one file to send."
+            return
+        }
+        if (hostAddress.isNullOrBlank()) {
+            _uiMessage.value = "Not connected to a receiver yet. Scan a QR code or select a peer."
+            return
+        }
+        viewModelScope.launch {
+            fileTransferManager.sendFiles(hostAddress, port, files)
+        }
+    }
+
+    fun disconnect() {
+        pendingAutoSend = false
+        fileTransferManager.stopServer()
+        wifiDirectManager.removeGroup()
+        _qrBitmap.value = null
+        _activeQrPayload.value = null
+    }
+
+    fun resetTransferStatus() {
+        fileTransferManager.resetStatus()
+    }
+
+    fun clearUiMessage() {
+        _uiMessage.value = null
+    }
+
+    private fun queryFileMetadata(uri: Uri): SelectedFile? {
+        val resolver = appContext.contentResolver
+        val mimeType = resolver.getType(uri) ?: "application/octet-stream"
+        var name = "file_${System.currentTimeMillis()}"
+        var size = -1L
+
+        resolver.query(uri, null, null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
+                if (nameIndex >= 0) {
+                    name = cursor.getString(nameIndex) ?: name
+                }
+                if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) {
+                    size = cursor.getLong(sizeIndex)
+                }
+            }
+        }
+
+        return SelectedFile(
+            uri = uri,
+            name = name,
+            sizeBytes = size,
+            mimeType = mimeType
+        )
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        fileTransferManager.stopServer()
+        wifiDirectManager.release()
+    }
+}
+'@
+
+Write-ProjectFile "app\src\main\java\com\wifidirect\share\ui\theme\Theme.kt" @'
+package com.wifidirect.share.ui.theme
+
+import android.os.Build
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+
+private val LightColorScheme = lightColorScheme(
+    primary = Color(0xFF0061A4),
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFD1E4FF),
+    onPrimaryContainer = Color(0xFF001D36),
+    secondary = Color(0xFF535F70),
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFD7E3F7),
+    onSecondaryContainer = Color(0xFF101C2B),
+    background = Color(0xFFF8F9FC),
+    surface = Color.White
+)
+
+private val DarkColorScheme = darkColorScheme(
+    primary = Color(0xFF9ECAFF),
+    onPrimary = Color(0xFF003258),
+    primaryContainer = Color(0xFF00497D),
+    onPrimaryContainer = Color(0xFFD1E4FF),
+    secondary = Color(0xFFBBC7DB),
+    onSecondary = Color(0xFF253140),
+    secondaryContainer = Color(0xFF3B4858),
+    onSecondaryContainer = Color(0xFFD7E3F7)
+)
+
+@Composable
+fun WiFiDirectShareTheme(
+    darkTheme: Boolean = isSystemInDarkTheme(),
+    dynamicColor: Boolean = true,
+    content: @Composable () -> Unit
+) {
+    val colorScheme = when {
+        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+            val context = LocalContext.current
+            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        }
+        darkTheme -> DarkColorScheme
+        else -> LightColorScheme
+    }
+
+    MaterialTheme(
+        colorScheme = colorScheme,
+        content = content
+    )
+}
+'@
+
+Write-ProjectFile "app\src\main\java\com\wifidirect\share\ui\screens\MainScreen.kt" @'
+package com.wifidirect.share.ui.screens
+
+import android.content.Intent
+import android.graphics.Bitmap
+import android.net.wifi.p2p.WifiP2pDevice
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AttachFile
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.LinkOff
+import androidx.compose.material.icons.rounded.QrCode2
+import androidx.compose.material.icons.rounded.QrCodeScanner
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Send
+import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
+import com.wifidirect.share.model.AppMode
+import com.wifidirect.share.model.PeerDevice
+import com.wifidirect.share.model.QrPeerPayload
+import com.wifidirect.share.model.ReceivedFileItem
+import com.wifidirect.share.model.SelectedFile
+import com.wifidirect.share.model.TransferStatus
+import com.wifidirect.share.model.WifiDirectState
+import com.wifidirect.share.model.formatByteSize
+import com.wifidirect.share.qr.PortraitCaptureActivity
+import com.wifidirect.share.viewmodel.MainViewModel
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MainScreen(viewModel: MainViewModel) {
+    val context = LocalContext.current
+    val wifiState by viewModel.wifiState.collectAsState()
+    val transferStatus by viewModel.transferStatus.collectAsState()
+    val receivedFiles by viewModel.receivedFiles.collectAsState()
+    val selectedFiles by viewModel.selectedFiles.collectAsState()
+    val mode by viewModel.mode.collectAsState()
+    val qrBitmap by viewModel.qrBitmap.collectAsState()
+    val activeQrPayload by viewModel.activeQrPayload.collectAsState()
+    val uiMessage by viewModel.uiMessage.collectAsState()
+    val permissionsGranted by viewModel.permissionsGranted.collectAsState()
+
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        viewModel.refreshPermissionStatus()
+    }
+
+    val filePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            viewModel.addSelectedUris(uris)
+        }
+    }
+
+    val qrScannerLauncher = rememberLauncherForActivityResult(
+        contract = ScanContract()
+    ) { result ->
+        val contents = result.contents
+        if (!contents.isNullOrBlank()) {
+            viewModel.onQrScanned(contents)
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (!permissionsGranted) {
+            permissionLauncher.launch(viewModel.requiredAppPermissions())
+        }
+    }
+
+    LaunchedEffect(uiMessage) {
+        uiMessage?.let { msg ->
+            snackbarHostState.showSnackbar(msg)
+            viewModel.clearUiMessage()
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text(
+                            text = "WiFi Direct Share",
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = wifiState.thisDeviceName,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                },
+                actions = {
+                    if (wifiState.isGroupFormed) {
+                        IconButton(onClick = { viewModel.disconnect() }) {
+                            Icon(
+                                imageVector = Icons.Rounded.LinkOff,
+                                contentDescription = "Disconnect"
+                            )
+                        }
+                    }
+                }
+            )
+        },
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
+    ) { paddingValues ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues)
+        ) {
+            if (!permissionsGranted) {
+                PermissionCard(
+                    onGrantClick = {
+                        permissionLauncher.launch(viewModel.requiredAppPermissions())
+                    }
+                )
+            }
+
+            ConnectionStatusBanner(wifiState = wifiState)
+
+            PrimaryTabRow(selectedTabIndex = if (mode == AppMode.SEND) 0 else 1) {
+                Tab(
+                    selected = mode == AppMode.SEND,
+                    onClick = { viewModel.setMode(AppMode.SEND) },
+                    text = { Text("Send Files") },
+                    icon = { Icon(Icons.Rounded.Send, contentDescription = null) }
+                )
+                Tab(
+                    selected = mode == AppMode.RECEIVE,
+                    onClick = { viewModel.setMode(AppMode.RECEIVE) },
+                    text = { Text("Receive (QR)") },
+                    icon = { Icon(Icons.Rounded.Download, contentDescription = null) }
+                )
+            }
+
+            TransferStatusCard(
+                status = transferStatus,
+                onDismiss = { viewModel.resetTransferStatus() }
+            )
+
+            if (mode == AppMode.SEND) {
+                SendSection(
+                    wifiState = wifiState,
+                    selectedFiles = selectedFiles,
+                    onPickFiles = { filePickerLauncher.launch(arrayOf("*/*")) },
+                    onRemoveFile = { viewModel.removeSelectedFile(it.uri) },
+                    onClearFiles = { viewModel.clearSelectedFiles() },
+                    onScanQr = {
+                        val options = ScanOptions().apply {
+                            setCaptureActivity(PortraitCaptureActivity::class.java)
+                            setPrompt("Scan the receiver's QR code")
+                            setBeepEnabled(true)
+                            setOrientationLocked(true)
+                            setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                        }
+                        qrScannerLauncher.launch(options)
+                    },
+                    onDiscoverPeers = { viewModel.discoverPeers() },
+                    onConnectPeer = { viewModel.connectToPeer(it) },
+                    onSendNow = { viewModel.sendSelectedFilesNow() }
+                )
+            } else {
+                ReceiveSection(
+                    wifiState = wifiState,
+                    qrBitmap = qrBitmap,
+                    qrPayload = activeQrPayload,
+                    receivedFiles = receivedFiles,
+                    onStartReceiving = { viewModel.startReceivingMode() },
+                    onStopReceiving = { viewModel.stopReceivingMode() },
+                    onOpenFile = { item ->
+                        val openIntent = Intent(Intent.ACTION_VIEW).apply {
+                            setDataAndType(item.uri, item.mimeType)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        try {
+                            context.startActivity(openIntent)
+                        } catch (_: Exception) {
+                        }
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PermissionCard(onGrantClick: () -> Unit) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.errorContainer
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = "Nearby Wi-Fi and Camera permissions are required for QR + Wi-Fi Direct transfer.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier.weight(1f)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Button(onClick = onGrantClick) {
+                Text("Grant")
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConnectionStatusBanner(wifiState: WifiDirectState) {
+    val containerColor = if (wifiState.isGroupFormed) {
+        MaterialTheme.colorScheme.primaryContainer
+    } else if (!wifiState.isWifiP2pEnabled) {
+        MaterialTheme.colorScheme.errorContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(containerColor)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Wifi,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = wifiState.statusMessage,
+            style = MaterialTheme.typography.bodySmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun TransferStatusCard(
+    status: TransferStatus,
+    onDismiss: () -> Unit
+) {
+    when (status) {
+        TransferStatus.Idle -> Unit
+
+        TransferStatus.Listening -> {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer
+                )
+            ) {
+                Text(
+                    text = "Receiver active on port 8988. Waiting for sender...",
+                    modifier = Modifier.padding(12.dp),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+        }
+
+        is TransferStatus.Connecting -> {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Text(status.message, style = MaterialTheme.typography.bodyMedium)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+            }
+        }
+
+        is TransferStatus.InProgress -> {
+            val fraction = if (status.totalBytes > 0L) {
+                (status.bytesTransferred.toFloat() / status.totalBytes.toFloat()).coerceIn(0f, 1f)
+            } else {
+                0f
+            }
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    val verb = if (status.isSending) "Sending" else "Receiving"
+                    Text(
+                        text = "$verb (${status.currentFileIndex}/${status.totalFiles}): ${status.currentFileName}",
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    LinearProgressIndicator(
+                        progress = { fraction },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "${formatByteSize(status.bytesTransferred)} / ${formatByteSize(status.totalBytes)}",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Text(
+                            text = "${formatByteSize(status.speedBytesPerSec)}/s",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+        }
+
+        is TransferStatus.Completed -> {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer
+                )
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Rounded.CheckCircle, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "${if (status.isSending) "Sent" else "Received"} ${status.fileCount} file(s) (${formatByteSize(status.totalBytes)})",
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    TextButton(onClick = onDismiss) {
+                        Text("OK")
+                    }
+                }
+            }
+        }
+
+        is TransferStatus.Error -> {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.errorContainer
+                )
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.ErrorOutline,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onErrorContainer
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = status.message,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    TextButton(onClick = onDismiss) {
+                        Text("Dismiss")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SendSection(
+    wifiState: WifiDirectState,
+    selectedFiles: List<SelectedFile>,
+    onPickFiles: () -> Unit,
+    onRemoveFile: (SelectedFile) -> Unit,
+    onClearFiles: () -> Unit,
+    onScanQr: () -> Unit,
+    onDiscoverPeers: () -> Unit,
+    onConnectPeer: (PeerDevice) -> Unit,
+    onSendNow: () -> Unit
+) {
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(
+                    onClick = onPickFiles,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Rounded.AttachFile, contentDescription = null)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Pick Files")
+                }
+
+                Button(
+                    onClick = onScanQr,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Rounded.QrCodeScanner, contentDescription = null)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Scan QR")
+                }
+            }
+        }
+
+        if (wifiState.isGroupFormed && !wifiState.isGroupOwner && selectedFiles.isNotEmpty()) {
+            item {
+                Button(
+                    onClick = onSendNow,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.Send, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Send ${selectedFiles.size} File(s) Now")
+                }
+            }
+        }
+
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Selected Files (${selectedFiles.size})",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                if (selectedFiles.isNotEmpty()) {
+                    TextButton(onClick = onClearFiles) {
+                        Icon(Icons.Rounded.DeleteOutline, contentDescription = null)
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Clear")
+                    }
+                }
+            }
+        }
+
+        if (selectedFiles.isEmpty()) {
+            item {
+                Text(
+                    text = "No files selected yet. Tap 'Pick Files' and then 'Scan QR' on the receiver device.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        } else {
+            items(selectedFiles, key = { it.uri.toString() }) { file ->
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = file.name,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = if (file.sizeBytes >= 0) formatByteSize(file.sizeBytes) else "Unknown size",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        IconButton(onClick = { onRemoveFile(file) }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Remove")
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Nearby Peers (${wifiState.peers.size})",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                OutlinedButton(onClick = onDiscoverPeers) {
+                    Icon(Icons.Rounded.Search, contentDescription = null)
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(if (wifiState.isDiscovering) "Scanning..." else "Discover")
+                }
+            }
+        }
+
+        items(wifiState.peers, key = { it.address }) { peer ->
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onConnectPeer(peer) }
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = peer.name,
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = "${peer.address} • ${peerStatusLabel(peer.status)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Text(
+                        text = "Connect",
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReceiveSection(
+    wifiState: WifiDirectState,
+    qrBitmap: Bitmap?,
+    qrPayload: QrPeerPayload?,
+    receivedFiles: List<ReceivedFileItem>,
+    onStartReceiving: () -> Unit,
+    onStopReceiving: () -> Unit,
+    onOpenFile: (ReceivedFileItem) -> Unit
+) {
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        item {
+            if (qrBitmap == null) {
+                Button(
+                    onClick = onStartReceiving,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.QrCode2, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Start Receiving & Show QR")
+                }
+            } else {
+                OutlinedButton(
+                    onClick = onStopReceiving,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.LinkOff, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Stop Receiving")
+                }
+            }
+        }
+
+        if (qrBitmap != null) {
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = "Scan from Sender Device",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(240.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color.White)
+                                .padding(8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Image(
+                                bitmap = qrBitmap.asImageBitmap(),
+                                contentDescription = "Wi-Fi Direct QR Code",
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                        if (qrPayload != null) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text(
+                                text = "Host: ${qrPayload.deviceName}",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            if (qrPayload.networkName.isNotBlank()) {
+                                Text(
+                                    text = "Network: ${qrPayload.networkName}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        if (wifiState.isGroupFormed) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "Saved to: Downloads/WiFiDirectShare",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Row(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = "Received Files (${receivedFiles.size})",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+
+        if (receivedFiles.isEmpty()) {
+            item {
+                Text(
+                    text = "Files received during this session will appear here.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        } else {
+            items(receivedFiles, key = { "${it.uri}_${it.timestampMillis}" }) { item ->
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onOpenFile(item) }
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = item.name,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = formatByteSize(item.sizeBytes),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Text(
+                            text = "Open",
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun peerStatusLabel(status: Int): String = when (status) {
+    WifiP2pDevice.AVAILABLE -> "Available"
+    WifiP2pDevice.INVITED -> "Invited"
+    WifiP2pDevice.CONNECTED -> "Connected"
+    WifiP2pDevice.FAILED -> "Failed"
+    WifiP2pDevice.UNAVAILABLE -> "Unavailable"
+    else -> "Unknown"
+}
+'@
+
+Write-ProjectFile "app\src\main\java\com\wifidirect\share\MainActivity.kt" @'
+package com.wifidirect.share
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import com.wifidirect.share.ui.screens.MainScreen
+import com.wifidirect.share.ui.theme.WiFiDirectShareTheme
+import com.wifidirect.share.viewmodel.MainViewModel
+
+class MainActivity : ComponentActivity() {
+
+    private val viewModel: MainViewModel by viewModels()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            WiFiDirectShareTheme {
+                MainScreen(viewModel = viewModel)
+            }
+        }
+    }
+}
+'@
+
+Write-Host "`nDone! Open '$root' in Android Studio." -ForegroundColor Green
